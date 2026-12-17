@@ -1,7 +1,7 @@
 import { Shapes as ShapesIcon } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { looksLikeMermaid, looksLikePlantUml, type ShapeElement, type ShapeKind } from '@freero/shared';
-import { canvasInk, defineElement, ElementText, textReadable, useCanvasInk, richTextToPlain, type ElementRenderProps, type LowDetailPaint, type NewElement } from '@engine';
+import { canvasInk, defineElement, ElementText, textTooSmall, useCanvasInk, richTextToPlain, type ElementRenderProps, type LowDetailPaint, type NewElement } from '@engine';
 import { anchorOnOutline, classDividers, ENTITY_FONT, ENTITY_LINE, ENTITY_PAD, entityDivider, hitShape, insetPaths, outlineToward, textBox } from './lib/geometry';
 import { DEFAULT_SIZE } from './lib/constants';
 import { shapeDefaults } from './lib/actions';
@@ -15,7 +15,7 @@ function dashArray(style: ShapeElement['strokeStyle'], sw: number): string | und
   return undefined;
 }
 
-const ShapeView = memo(function ShapeView({ element, zoom }: ElementRenderProps<ShapeElement>) {
+const ShapeView = memo(function ShapeView({ element, zoom, editing }: ElementRenderProps<ShapeElement>) {
   const { shape, w, h, fill, fillOpacity, stroke, strokeStyle } = element;
   const sw = Math.max(0, element.strokeWidth);
   // A class with compartments is a table like an entity: its whole box holds the text.
@@ -72,8 +72,9 @@ const ShapeView = memo(function ShapeView({ element, zoom }: ElementRenderProps<
           />
         )}
       </svg>
-      {/* Text too small to read on screen isn't laid out at all (big boards stay fast). */}
-      {textReadable(textEl, 'text', zoom, { padding: pad, ...(entity && element.fontSize === 'auto' ? { fontSize: ENTITY_FONT } : {}) }) && (
+      {/* Text too small to read on screen isn't laid out at all (big boards stay fast); a shape
+          being typed into, or with no text yet, keeps its text box. */}
+      {(editing || !textTooSmall(textEl, 'text', zoom, { padding: pad, ...(entity && element.fontSize === 'auto' ? { fontSize: ENTITY_FONT } : {}) })) && (
         <div className="fr-shape__text" style={{ left: tb.x, top: tb.y, width: tb.w, height: tb.h }}>
           {entity ? (
             <ElementText

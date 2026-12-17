@@ -20,6 +20,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    date: '2026-12-17',
+    kind: 'fixed',
+    title: 'Typing into a new sticky note or shape',
+    body: 'Since December 9, a new sticky note or shape with nothing written on it yet could not be typed into. It works again. Thanks to the person who reported it with Report a problem.',
+  },
+  {
     date: '2026-12-09',
     kind: 'new',
     title: 'Sort frames by position',

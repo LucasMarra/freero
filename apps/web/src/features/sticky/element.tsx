@@ -4,7 +4,7 @@ import { STICKY_COLORS, STICKY_INK, stickyInk, type StickyElement } from '@freer
 import {
   defineElement,
   ElementText,
-  textReadable,
+  textTooSmall,
   plainToRichText,
   richTextToPlain,
   type ElementRenderProps,
@@ -19,11 +19,13 @@ import { padDefinition } from './lib/pad';
 import { t as tr } from './messages';
 import './sticky.css';
 
-const StickyView = memo(function StickyView({ element, zoom, reserved }: ElementRenderProps<StickyElement>) {
+const StickyView = memo(function StickyView({ element, zoom, editing, reserved }: ElementRenderProps<StickyElement>) {
   const bg = STICKY_COLORS[element.color] ?? STICKY_COLORS.yellow;
   const pad = Math.max(8, Math.min(element.w, element.h) * 0.08);
-  // Text too small to read on screen: cheap "text lines" instead (2000-sticky boards).
-  const lod = !textReadable(element, 'text', zoom, { padding: pad });
+  // Text too small to read on screen: cheap "text lines" instead (2000-sticky boards). Never
+  // while it is being typed into, and never on a note with no text yet (its text box is where
+  // typing starts).
+  const lod = !editing && textTooSmall(element, 'text', zoom, { padding: pad });
   // Light ink on dark papers, decided here (never stored: see stickyInk).
   const ink = stickyInk(element.color);
   return (

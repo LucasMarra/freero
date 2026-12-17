@@ -51,8 +51,21 @@ export function textFontSize(element: object, field: string, opts: TextBoxOption
   return size < 0 ? null : size;
 }
 
-/** Whether `element`'s `field` text is at least READABLE_TEXT_PX tall on screen at `zoom`. */
+/**
+ * Whether `element`'s `field` text is at least READABLE_TEXT_PX tall on screen at `zoom`. False
+ * for no text: the engine's question (may this item go onto the low-detail canvas?).
+ */
 export function textReadable(element: object, field: string, zoom: number, opts?: TextBoxOptions): boolean {
   const size = textFontSize(element, field, opts);
   return size !== null && size * zoom >= READABLE_TEXT_PX;
+}
+
+/**
+ * Whether `element` has `field` text and it is too small to read on screen at `zoom`: the
+ * component's question (may it draw lines instead of its text?). An item with no text yet is never
+ * too small: it keeps its text box, which is where typing into a new note or shape happens.
+ */
+export function textTooSmall(element: object, field: string, zoom: number, opts?: TextBoxOptions): boolean {
+  const size = textFontSize(element, field, opts);
+  return size !== null && size * zoom < READABLE_TEXT_PX;
 }
