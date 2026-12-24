@@ -13,7 +13,7 @@ import {
   LAYOUT_NAMES,
   LINKED_VIEW_KEY,
   MY_TAB_KEY,
-  PROJECTION_LAYOUTS,
+  LINKED_LAYOUTS,
   linkedView,
   SHOWABLE_BUILTINS,
   boardView,
@@ -35,8 +35,9 @@ import {
   type CardDensity,
   type KanbanElement,
   type KanbanViewElement,
-  type ProjectionLayout,
+  type LinkedLayout,
   type ProjectionView,
+  type LinkedViewConfig,
   type TimelineScale,
 } from '@freero/shared';
 import { DockHeader, richTextToPlain, useCanEdit, useElement, usePeople, usePersonalView, useSelection, type Editor } from '@engine';
@@ -338,7 +339,7 @@ function LinkedViewPanel({ editor, lv }: { editor: Editor; lv: KanbanViewElement
               </label>
               <label className="fr-kanban-view__row">
                 <span>{tr('showAs')}</span>
-                <Select<ProjectionLayout> size="sm" aria-label={tr('showTheCardsAs')} value={saved.layout} options={PROJECTION_LAYOUTS.map((l) => ({ value: l, label: LAYOUT_NAMES[l] }))} onChange={(l) => setLinkedLayout(editor, lv.id, l)} />
+                <Select<LinkedLayout> size="sm" aria-label={tr('showTheCardsAs')} value={saved.layout} options={LINKED_LAYOUTS.map((l) => ({ value: l, label: LAYOUT_NAMES[l] }))} onChange={(l) => setLinkedLayout(editor, lv.id, l)} />
               </label>
               <p className="fr-kanban-fields__hint">{tr('changesTheViewForEveryone')}</p>
             </section>
@@ -387,7 +388,7 @@ function NameInput({ name, onCommit }: { name: string; onCommit: (name: string) 
  * everyone — and since a projection moves no real card, its filter really leaves cards out and its
  * sort really orders them, for me alone.
  */
-function ProjectionSettings({ k, mine, set, scope }: { k: KanbanElement; mine: ProjectionView; set: (patch: Record<string, unknown>) => void; scope: 'tab' | 'view' }) {
+function ProjectionSettings({ k, mine, set, scope }: { k: KanbanElement; mine: LinkedViewConfig; set: (patch: Record<string, unknown>) => void; scope: 'tab' | 'view' }) {
   const schema = collectionSchema(k);
   const noun = mine.layout === 'table' || mine.layout === 'list' ? 'rows' : 'cards';
   const NONE = '';
@@ -427,6 +428,16 @@ function ProjectionSettings({ k, mine, set, scope }: { k: KanbanElement; mine: P
           <p className="fr-kanban-fields__hint">{tr('draggingABarMovesBoth')}</p>
         </section>
       )}
+      {mine.layout === 'kanban' && (
+        <section className="fr-kanban-view__section" aria-labelledby="fr-kanban-view-group">
+          <h3 id="fr-kanban-view-group" className="fr-kanban-view__heading">{tr('columns')}</h3>
+          <label className="fr-kanban-view__row">
+            <span>{tr('groupBy')}</span>
+            <Select size="sm" aria-label={tr('groupCardsBy')} value={mine.groupBy ?? NONE} options={[{ value: NONE, label: tr('asOnTheBoard') }, ...groups]} onChange={(id) => set({ groupBy: id || null })} />
+          </label>
+          <p className="fr-kanban-fields__hint">{tr('linkedKanbanHint')}</p>
+        </section>
+      )}
       {mine.layout === 'list' && (
         <section className="fr-kanban-view__section" aria-labelledby="fr-kanban-view-group">
           <h3 id="fr-kanban-view-group" className="fr-kanban-view__heading">{tr('groups')}</h3>
@@ -450,7 +461,7 @@ function ProjectionSettings({ k, mine, set, scope }: { k: KanbanElement; mine: P
             ? tr('withoutASortBarsAre')
             : mine.layout === 'calendar'
               ? tr('ordersTheCardsWithinEach')
-              : tr('withoutASortRowsFollow')}
+              : mine.layout === 'kanban' ? tr('asOnTheBoard') : tr('withoutASortRowsFollow')}
         </p>
       </section>
       {(mine.layout === 'table' || mine.layout === 'list') && <ColumnsSection k={k} schema={schema} shown={mine.layout === 'table' ? tableColumns(mine, schema) : listColumns(k, mine, schema)} onChange={(columns) => set({ columns })} list={mine.layout === 'list'} />}

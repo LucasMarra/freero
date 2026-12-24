@@ -1992,7 +1992,7 @@
         "tags": [
           "kanbans"
         ],
-        "summary": "Add a linked view of a kanban beside it: its cards as a table, list, calendar or timeline",
+        "summary": "Add a linked view of a kanban beside it: its cards as another kanban, table, list, calendar or timeline",
         "description": "A box of its own elsewhere on the board showing the kanban’s cards, live (never a copy): edits people make in it change the cards. Freero places it right of the kanban, or on the nearest free spot. No card moves. It takes the settings a tab of its layout takes (see KanbanViewInput); change it later with PATCH …/kanbans/{linkedViewId}/view, delete it with DELETE …/items/{id}. Linked views stay on their kanban’s board.",
         "operationId": "addLinkedView",
         "x-freero-scope": "boards:write",
@@ -5815,6 +5815,7 @@
         "layout": {
           "type": "string",
           "enum": [
+            "kanban",
             "table",
             "list",
             "calendar",
@@ -5915,11 +5916,12 @@
     },
     "LinkedViewInput": {
       "type": "object",
-      "description": "A linked view: its layout (default table), its name (default the layout’s) and the settings a tab of that layout takes. A table takes show (its columns); a list show (fields on each row) and groupBy (its groups, null: none); a calendar date (the date field cards sit on); a timeline start, end (date fields), scale and subGroupBy (swimlanes, null: none); any of them filter, sort and locked.",
+      "description": "A linked view: its layout (default table), its name (default the layout’s) and the settings a tab of that layout takes. A kanban takes groupBy (null follows the original columns); a table takes show (its columns); a list show (fields on each row) and groupBy (its groups, null: none); a calendar date (the date field cards sit on); a timeline start, end (date fields), scale and subGroupBy (swimlanes, null: none); any of them filter, sort and locked.",
       "properties": {
         "layout": {
           "type": "string",
           "enum": [
+            "kanban",
             "table",
             "list",
             "calendar",
@@ -6026,6 +6028,7 @@
         "layout": {
           "type": "string",
           "enum": [
+            "kanban",
             "table",
             "list",
             "calendar",
@@ -6034,7 +6037,7 @@
         },
         "shows": {
           "type": "string",
-          "description": "What it shows in words: table, list by Stage, calendar by Due date, timeline from Start date to Due date in lanes by Team"
+          "description": "What it shows in words: kanban by Stage, table, list by Stage, calendar by Due date, timeline from Start date to Due date in lanes by Team"
         },
         "show": {
           "type": "array",

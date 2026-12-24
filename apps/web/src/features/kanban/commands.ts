@@ -5,7 +5,7 @@ import { FIELDS_PANEL, FOCUS_PANEL, VIEW_PANEL } from './lib/constants';
 import { addTab, addTableTab, deleteTab, renameTab, setMyView, switchTab } from './lib/tabs';
 import { setFocus } from './lib/focusSettings';
 import { fieldsTarget } from './lib/schema';
-import { LAYOUT_NAMES, PROJECTION_LAYOUTS, cleanFilter, isProjectionLayout, type ProjectionLayout } from '@freero/shared';
+import { LAYOUT_NAMES, LINKED_LAYOUTS, cleanFilter, isProjectionLayout, isLinkedLayout, type LinkedLayout } from '@freero/shared';
 import { saveViewForEveryone, setDensity, setMyCardDisplay, setMyFilter, setSort, setViewLocked } from './lib/view';
 import { setGroupBy, setSwimlanes } from './lib/group';
 import { createFromRows } from './lib/fromRows';
@@ -26,8 +26,8 @@ const oneKanban = (editor: Editor) => {
   return el?.type === 'kanban' ? el : null;
 };
 
-/** "Add linked view ▸ Table / List / Calendar / Timeline" on a selected kanban: a view of its cards beside it, for everyone (editors). */
-const addLinked = (layout: ProjectionLayout): CommandDefinition => ({
+/** "Add linked view ▸ Kanban / Table / List / Calendar / Timeline" on a selected kanban: a view of its cards beside it, for everyone (editors). */
+const addLinked = (layout: LinkedLayout): CommandDefinition => ({
   id: `kanban.addLinkedView.${layout}`,
   label: LAYOUT_NAMES[layout],
   icon: LAYOUT_ICONS[layout],
@@ -273,16 +273,16 @@ export default defineCommands([
       setFocus(editor, id, patch as never);
     },
   },
-  ...PROJECTION_LAYOUTS.map(addLinked),
+  ...LINKED_LAYOUTS.map(addLinked),
   {
-    // A linked view of kanban { id } beside it (step 3c): { layout } (table, list, calendar,
+    // A linked view of kanban { id } beside it (step 3c): { layout } (kanban, table, list, calendar,
     // timeline), { name? }, or { from: a projection tab of the kanban } to place that tab as I see
     // it. Editors; one undo step; the new view is selected.
     id: 'kanban.addLinkedView',
     label: t('addALinkedView'),
     run(editor, args) {
       if (typeof args?.id !== 'string') return;
-      const layout = isProjectionLayout(args.layout) ? args.layout : 'table';
+      const layout = isLinkedLayout(args.layout) ? args.layout : 'table';
       addLinkedView(editor, args.id, layout, { name: typeof args.name === 'string' ? args.name : undefined, from: typeof args.from === 'string' ? args.from : undefined });
     },
   },
@@ -316,7 +316,7 @@ export default defineCommands([
     run(editor, args) {
       if (typeof args?.id !== 'string') return;
       if (typeof args.name === 'string') renameLinkedView(editor, args.id, args.name);
-      if (isProjectionLayout(args.layout)) setLinkedLayout(editor, args.id, args.layout);
+      if (isLinkedLayout(args.layout)) setLinkedLayout(editor, args.id, args.layout);
       if (typeof args.locked === 'boolean') setLinkedLocked(editor, args.id, args.locked);
     },
   },

@@ -23,6 +23,8 @@
   "cardsOnTheDaysOf": "Cards on the days of their dates",
   "cardsAsBarsFromStart": "Cards as bars from start to due date",
   "tabName": "Tab name",
+  "addInColumn": "Add a card to {title}",
+  "linkedKanbanHint": "Click a card for details or use the pencil to rename it. Drag it or press Alt and an arrow key to move it between columns.",
   "addLinkedView": "Add linked view",
   "addAsLinkedView": "Add as linked view",
   "renameTab": "Rename tab",

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Linked views (docs/design/kanban-fields-and-views.md, step 3c): a kanban elsewhere on the board
-// drawn as a table, list, calendar or timeline in a box of its own, drawn exactly as the canvas
+// drawn as another kanban, table, list, calendar or timeline in a box of its own, drawn exactly as the canvas
 // draws it (real features, real replicas of one board). Edits made in it are edits of the real
 // cards; it holds no copy, so a deleted kanban leaves it saying so and undo brings the cards back.
 import { act } from 'react';
@@ -52,6 +52,89 @@ const settle = () => act(() => new Promise((r) => setTimeout(r, 30)));
 const key = (el: Element, k: string, mods: { altKey?: boolean } = {}) => act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...mods })));
 
 describe('linked views', () => {
+  it('moving a card from the linked Kanban edits the original, and remote edits, undo and deletion stay live without copying cards', async () => {
+    const board = open({ users: ['ann', 'bob'], features });
+    const [ann, bob] = board.editors('kanban');
+    const kid = kanban(ann);
+    const id = cardIn(ann, kid, 'Draft');
+    ann.select([kid]);
+    ann.runCommand('kanban.addLinkedView.kanban');
+    const [lv] = linkedViews(ann);
+    const view = draw(board, 0, lv.id);
+    const chip = () => view.querySelector<HTMLElement>(`[data-card="${id}"]`)!;
+    const column = () => chip().closest<HTMLElement>('[data-kanban-column]')!.dataset.kanbanColumn;
+    await settle();
+    expect(column()).toBe('c_todo');
+    key(chip(), 'ArrowRight', { altKey: true });
+    act(() => board.sync());
+    await settle();
+    expect(column()).toBe('c_doing');
+    expect(bob.getElements().filter((el) => el.type === 'card')).toMatchObject([{ id, frameId: kid, status: 'doing' }]);
+
+    act(() => void ann.undo());
+    act(() => board.sync());
+    await settle();
+    expect(column()).toBe('c_todo');
+    expect(bob.getElement<CardElement>(id)!.status).toBe('todo');
+    bob.runCommand('card.setValues', { id, values: { $title: 'Published' } });
+    act(() => board.sync());
+    await settle();
+    expect(chip().textContent).toContain('Published');
+    act(() => void ann.remove([lv.id]));
+    act(() => board.sync());
+    expect(bob.getElement(id)).toMatchObject({ frameId: kid, status: 'todo' });
+  });
+
+  it('a card added to an empty linked column belongs to the source and cannot be moved through a locked view', async () => {
+    const board = open({ users: ['ann'], features });
+    const [ann] = board.editors('kanban');
+    const kid = kanban(ann);
+    ann.runCommand('kanban.addLinkedView', { id: kid, layout: 'kanban' });
+    const [lv] = linkedViews(ann);
+    const view = draw(board, 0, lv.id);
+    await settle();
+    const column = view.querySelector<HTMLElement>('[data-kanban-column="c_doing"]')!;
+    act(() => column.querySelector<HTMLButtonElement>('header button')!.click());
+    const input = column.querySelector('input')!;
+    input.value = 'Release';
+    key(input, 'Enter');
+    await settle();
+    const chip = () => column.querySelector<HTMLElement>('[data-card]')!;
+    const id = chip().dataset.card!;
+    expect(ann.getElement(id)).toMatchObject({ frameId: kid, status: 'doing', title: 'Release' });
+    key(chip(), 'F2');
+    const rename = column.querySelector('input')!;
+    rename.value = 'Release v2';
+    key(rename, 'Enter');
+    await settle();
+    act(() => void ann.update<KanbanViewElement>(lv.id, { locked: true }));
+    await settle();
+    key(chip(), 'ArrowLeft', { altKey: true });
+    expect(ann.getElement(id)).toMatchObject({ title: 'Release v2', status: 'doing' });
+    expect(column.querySelector('header button')).toBeNull();
+  });
+
+  it('a personal regroup leaves the original columns in place, and dropping into another group writes the shared field', async () => {
+    const board = open({ users: ['ann', 'bob'], features });
+    const [ann, bob] = board.editors('kanban');
+    const kid = kanban(ann);
+    const id = cardIn(ann, kid, 'Ship');
+    ann.update<KanbanElement>(kid, { fields: [{ id: 'reviewed', name: 'Reviewed', type: 'checkbox' }] });
+    ann.runCommand('kanban.addLinkedView', { id: kid, layout: 'kanban' });
+    const [lv] = linkedViews(ann);
+    ann.runCommand('kanban.setMyLinkedView', { id: lv.id, groupBy: 'reviewed' });
+    act(() => board.sync());
+    const mine = draw(board, 0, lv.id);
+    const theirs = draw(board, 1, lv.id);
+    await settle();
+    key(mine.querySelector('[data-kanban-column="false"] [data-card]')!, 'ArrowRight', { altKey: true });
+    act(() => board.sync());
+    await settle();
+    expect(mine.querySelector('[data-kanban-column="true"] [data-card]')).toBeTruthy();
+    expect(theirs.querySelector('[data-kanban-column="c_todo"] [data-card]')).toBeTruthy();
+    expect(bob.getElement<CardElement>(id)).toMatchObject({ values: { reviewed: true }, status: 'todo' });
+  });
+
   it('a calendar linked view lands beside its kanban; Alt+→ on a card in it moves that card’s due date for everyone in one undo step; deleting the kanban leaves the view saying so, and undo brings its cards back', async () => {
     const board = open({ users: ['ann', 'bob'], features });
     const [ann, bob] = board.editors('kanban');

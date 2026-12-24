@@ -6,8 +6,9 @@
 // never moves one (its edits go through card.setValues). Each layout scrolls and takes keys while
 // its host is selected (like a live embed) and draws only what is in view.
 import { useMemo } from 'react';
-import { calendarDateField, collectionSchema, listColumns, listGroupField, tableColumns, tableRows, timelineFields, type KanbanElement, type ProjectionView, type ViewTab } from '@freero/shared';
+import { calendarDateField, collectionSchema, listColumns, listGroupField, tableColumns, tableRows, timelineFields, type KanbanElement, type LinkedViewConfig, type ProjectionView, type ViewTab } from '@freero/shared';
 import { useCanEdit, useWorldViewport, type Editor, type Rect } from '@engine';
+import { LinkedKanban } from './LinkedKanban';
 import { CalendarBody } from './CalendarView';
 import { focusEntries } from './focusSettings';
 import { Grid, type GridEntry } from './Grid';
@@ -28,7 +29,7 @@ export interface ProjectionBodyProps {
   /** The collection whose cards it draws. */
   k: KanbanElement;
   /** The view as this person sees it (their own changes on top of the saved one). */
-  view: ProjectionView;
+  view: LinkedViewConfig;
   /** Its name, for labels ("Hot list"). */
   name: string;
   /** What the labels call the collection: "this kanban", or "Sprint" for a linked view. */
@@ -50,6 +51,7 @@ export const clipOf = (vp: Rect, y: number) => ({ top: vp.y - y, bottom: vp.y + 
 
 export function ProjectionBody(p: ProjectionBodyProps) {
   const { view } = p;
+  if (view.layout === 'kanban') return <LinkedKanban {...p} view={view} />;
   if (view.layout === 'table') return <TableProjection {...p} view={view} />;
   if (view.layout === 'list') return <ListProjection {...p} view={view} />;
   return <DatesProjection {...p} />;

@@ -73,7 +73,7 @@ function DescriptionEditor({ editor, card }: { editor: Editor; card: CardElement
   );
 }
 
-function CardDetails({ editor, id }: { editor: Editor; id: string }) {
+function CardDetails({ editor, id, readOnly }: { editor: Editor; id: string; readOnly: boolean }) {
   const card = useElement<CardElement>(id);
   useRole(); // a role change re-renders: what this person may change follows it
   const close = () => editor.closePanel(DETAILS_PANEL);
@@ -85,7 +85,7 @@ function CardDetails({ editor, id }: { editor: Editor; id: string }) {
     );
   }
   // Viewers, commenters and anyone on a locked card read it; nothing here writes for them.
-  const editable = !card.locked && editor.mayEdit([card.id]);
+  const editable = !readOnly && !card.locked && editor.mayEdit([card.id]);
   return (
     <Modal open onClose={close} title={richTextToPlain(card.title).trim() || t('untitled')} description={editable ? undefined : t('viewOnly')} width={560} className="fr-card-details">
       <div className="fr-card-pop">
@@ -105,7 +105,7 @@ function CardDetails({ editor, id }: { editor: Editor; id: string }) {
 function DetailsDialog({ editor, props }: PanelProps) {
   const id = typeof props?.id === 'string' ? props.id : '';
   // Another card's details replace these: a fresh editor, never this card's text carried over.
-  return <CardDetails key={id} editor={editor} id={id} />;
+  return <CardDetails key={id} editor={editor} id={id} readOnly={props?.readOnly === true} />;
 }
 
 export default definePanel({ id: DETAILS_PANEL, slot: 'dialog', order: 10, minRole: 'viewer', Component: DetailsDialog });

@@ -1,5 +1,5 @@
 // Linked views (docs/design/kanban-fields-and-views.md, step 3c): a `kanbanview` element shows a
-// kanban that lives elsewhere on the same board — its cards as a table, a list, a calendar or a
+// kanban that lives elsewhere on the same board — its cards as another kanban, a table, a list, a calendar or a
 // timeline — drawn from the live elements. Nothing is copied: the element stores the kanban's
 // element id and one projection view (the same shape and rules as a kanban's own projection tab,
 // tabs.ts), so every view of a collection reads the same cards and there is nothing to reconcile.
@@ -20,7 +20,7 @@ import type { BoardElement, KanbanElement, KanbanViewElement } from './elements'
 import type { FieldDef } from './fields';
 import { findFreeSpot, type Point, type Rect } from './geometry';
 import type { ElementDraft } from './layout/types';
-import { LAYOUT_NAMES, calendarDateField, cleanProjection, dateFields, listGroupField, timelineFields, type ProjectionLayout, type ProjectionView } from './tabs';
+import { LAYOUT_NAMES, calendarDateField, cleanLinkedProjection, dateFields, listGroupField, timelineFields, type LinkedLayout, type LinkedViewConfig } from './tabs';
 import { VIEW_LIMITS } from './views';
 
 /** Personal view state key of a linked view's own settings (`Editor.getPersonalView(viewId, key)`). */
@@ -29,7 +29,8 @@ export const LINKED_VIEW_KEY = '_view';
 export const LINKED_VIEW_ID = 'view';
 
 /** A new linked view's size per layout (world units): room for a month, a dozen rows, a few weeks of bars. */
-export const LINKED_VIEW_SIZES: Record<ProjectionLayout, { w: number; h: number }> = {
+export const LINKED_VIEW_SIZES: Record<LinkedLayout, { w: number; h: number }> = {
+  kanban: { w: 900, h: 500 },
   table: { w: 760, h: 440 },
   list: { w: 600, h: 440 },
   calendar: { w: 860, h: 640 },
@@ -41,15 +42,15 @@ export const LINKED_VIEW_HEAD_H = 44;
 /** How far right of its kanban a new linked view is placed. */
 export const LINKED_VIEW_GAP = 80;
 
-const cache = new WeakMap<object, ProjectionView>();
+const cache = new WeakMap<object, LinkedViewConfig>();
 
 /** Linked view `lv`'s saved view (anything malformed dropped; an unknown layout reads as a table). */
-export function linkedView(lv: Pick<KanbanViewElement, 'view'>): ProjectionView {
+export function linkedView(lv: Pick<KanbanViewElement, 'view'>): LinkedViewConfig {
   const raw = lv.view as unknown;
   const key = raw && typeof raw === 'object' ? raw : lv;
   const hit = cache.get(key);
   if (hit) return hit;
-  const v = (raw && typeof raw === 'object' ? cleanProjection({ ...(raw as object), id: LINKED_VIEW_ID }) : null) ?? { id: LINKED_VIEW_ID, name: LAYOUT_NAMES.table, layout: 'table' as const };
+  const v = (raw && typeof raw === 'object' ? cleanLinkedProjection({ ...(raw as object), id: LINKED_VIEW_ID }) : null) ?? { id: LINKED_VIEW_ID, name: LAYOUT_NAMES.table, layout: 'table' as const };
   cache.set(key, v);
   return v;
 }
@@ -61,9 +62,9 @@ export function linkedSource(lv: Pick<KanbanViewElement, 'sourceId'>, get: (id: 
 }
 
 /** A new linked view's saved view: a `layout` named `name` (default the layout's name). */
-export function newLinkedView(layout: ProjectionLayout, name?: string | null): ProjectionView {
+export function newLinkedView(layout: LinkedLayout, name?: string | null): LinkedViewConfig {
   const n = typeof name === 'string' && name.trim() ? name.trim().slice(0, VIEW_LIMITS.name) : LAYOUT_NAMES[layout];
-  return { id: LINKED_VIEW_ID, name: n, layout } as ProjectionView;
+  return { id: LINKED_VIEW_ID, name: n, layout } as LinkedViewConfig;
 }
 
 /** Why `name` can't name a linked view, or null. */
@@ -75,8 +76,8 @@ export function linkedViewNameProblem(name: string): string | null {
 }
 
 /** The stored patch that saves `view` as linked view `lv`'s view (the stored id kept as LINKED_VIEW_ID). */
-export function withLinkedViewSaved(view: ProjectionView): Pick<KanbanViewElement, 'view'> {
-  return { view: cleanProjection({ ...view, id: LINKED_VIEW_ID })! };
+export function withLinkedViewSaved(view: LinkedViewConfig): Pick<KanbanViewElement, 'view'> {
+  return { view: cleanLinkedProjection({ ...view, id: LINKED_VIEW_ID })! };
 }
 
 /**
@@ -88,9 +89,14 @@ export function linkedViewSpot(k: Rect, size: { w: number; h: number }, obstacle
 }
 
 /** A new linked view of kanban `k` at `at` (the server's add_view; the web creates the same element). */
-export function linkedViewDraft(id: string, k: Pick<KanbanElement, 'id'>, view: ProjectionView, at: Point): ElementDraft {
+export function linkedViewDraft(id: string, k: Pick<KanbanElement, 'id'>, view: LinkedViewConfig, at: Point): ElementDraft {
   const size = LINKED_VIEW_SIZES[view.layout];
   return { id, type: 'kanbanview', x: at.x, y: at.y, w: size.w, h: size.h, rotation: 0, sourceId: k.id, ...withLinkedViewSaved(view) };
+}
+
+/** Null, missing or deleted grouping: keep following the source's columns. */
+export function linkedKanbanGroup(k: KanbanElement, v: { groupBy?: string | null }, schema: readonly FieldDef[]): FieldDef | null {
+  return listGroupField(k, v, schema) ?? listGroupField(k, {}, schema);
 }
 
 /**
@@ -98,9 +104,13 @@ export function linkedViewDraft(id: string, k: Pick<KanbanElement, 'id'>, view: 
  * Due date", "timeline from Start date to Due date in lanes by Team". Deleted fields read past, as
  * the views themselves do.
  */
-export function projectionWords(k: KanbanElement | null, v: ProjectionView, schema: readonly FieldDef[]): string {
+export function projectionWords(k: KanbanElement | null, v: LinkedViewConfig, schema: readonly FieldDef[]): string {
   const date = (ref: string) => dateFields(schema).find((f) => f.id === ref)?.name ?? ref;
   switch (v.layout) {
+    case 'kanban': {
+      const group = k ? linkedKanbanGroup(k, v, schema) : null;
+      return group ? `kanban by ${group.name}` : 'kanban';
+    }
     case 'table':
       return 'table';
     case 'list': {

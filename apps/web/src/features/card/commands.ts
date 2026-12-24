@@ -37,7 +37,7 @@ export default defineCommands([
     minRole: 'viewer',
     run(editor, args) {
       const id = typeof args?.id === 'string' ? args.id : null;
-      if (id && editor.getElement(id)?.type === 'card') editor.openPanel(DETAILS_PANEL, { id });
+      if (id && editor.getElement(id)?.type === 'card') editor.openPanel(DETAILS_PANEL, { id, readOnly: args?.readOnly === true });
     },
   },
   {

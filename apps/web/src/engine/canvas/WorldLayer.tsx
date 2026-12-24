@@ -8,7 +8,7 @@ import { useCore, BackdropContext, RenderModeContext, ScopeContext } from '../co
 import { useElement } from '../hooks';
 import { quantizeZoom, viewportRect } from '../camera/camera';
 import { elementAABB, expandRect, rectContainsRect, rectsIntersect } from '../geometry/geometry';
-import type { ChildPresentation, DecorationDefinition, Insets, Rect } from '../api';
+import type { ChildPresentation, DecorationDefinition, Insets, Point, Rect } from '../api';
 import type { EngineCore } from '../runtime/core';
 import type { UiState } from '../state/uiStore';
 import { drawsLowDetail } from './detail';
@@ -457,14 +457,15 @@ function backdropStyle(b: Backdrop | null | undefined): Record<string, string> |
  * [additive] An element drawn as it would look, without being on the board (suggestions,
  * KAI-169): its own component and decorations, never selected or edited, not hit-tested (the
  * world layer is geometric), no on-screen affordances (rendered like an export). World
- * coordinates: render it in a 'world-overlay' panel.
+ * coordinates by default. Pass a local origin to draw it inside another view without changing
+ * the geometry its container reads to decide how to present it.
  */
-export function ElementPreview({ element }: { element: BoardElement }) {
+export function ElementPreview({ element, at }: { element: BoardElement; at?: Point }) {
   const core = useCore();
   const zoom = useStore(core.ui, (s) => quantizeZoom(s.camera.zoom));
   return (
     <RenderModeContext.Provider value="export">
-      <ElementFrame element={element} selected={false} editing={false} zoom={zoom} preview />
+      <ElementFrame element={element} selected={false} editing={false} zoom={zoom} shownAt={at} preview />
     </RenderModeContext.Provider>
   );
 }

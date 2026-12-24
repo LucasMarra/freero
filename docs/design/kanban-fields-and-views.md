@@ -1308,13 +1308,22 @@ benchmark (another agent).
 
 ## Step 3c as built
 
-Linked views on the same board: a kanban's cards as a table, list, calendar or timeline in a box of
-its own anywhere else on the board (a calendar of the sprint next to the roadmap).
+A linked view shows a kanban's cards elsewhere on the same board as another kanban, a table,
+a list, a calendar or a timeline.
+
+- **Linked Kanban (#207)** uses `layout: 'kanban'` on a linked view only. The original Board tab
+  still owns card positions. `LinkedKanban` draws the original cards with `ElementPreview` at local
+  positions and keeps empty columns available as drop targets. It follows the source grouping by
+  default. Choosing a different grouping, filter or sort changes only the projection. Click a
+  card for details, use the pencil or F2 to rename, and drag or press Alt+Left/Right to change
+  its grouping value through `card.setValues`. When showing the source columns, the plus button
+  creates a card directly in the corresponding source column. Deleting a linked view leaves
+  all cards on the original kanban.
 
 - **Model** (`@freero/shared` `elements.ts` `KanbanViewElement`, `linkedViews.ts`): a `kanbanview`
-  element holds `sourceId` (the kanban's element id) and `view`, one **projection view** — the same
-  shape and rules as a kanban's own projection tab (`ProjectionView` of `tabs.ts`, its id fixed to
-  `view`), so every setting, filter, sort and default means the same in a tab and a linked view.
+  element holds `sourceId` (the kanban's element id) and `view`, one **projection view**.
+  `LinkedViewConfig` in `tabs.ts` permits a linked Kanban or any projection tab layout.
+  Its id is fixed to `view`.
   Read through `linkedView` (cleaned, cached; a malformed or unknown layout reads as a table and is
   kept as stored) and `linkedSource` (the kanban, or null). It stores ids only — field and option
   ids, never labels (a free-text filter value is the one exception, as §6 says) — and no copy of
@@ -1356,7 +1365,7 @@ its own anywhere else on the board (a calendar of the sprint next to the roadmap
   access, or no such object: the server tells them apart for nobody"). Known gap: a kanban that is
   someone else's private draft reads as "deleted" to editors (they don't receive private layers);
   the view still shows nothing of it.
-- **Creating one**: a selected kanban's context menu "Add linked view ▸ Table / List / Calendar /
+- **Creating one**: a selected kanban's context menu "Add linked view ▸ Kanban / Table / List / Calendar /
   Timeline", and the kanban's tab menu (on the Board tab the same submenu; on a projection tab "Add
   as linked view", which places that tab as I see it: its settings and name). It lands right of the
   kanban, top edges level (`linkedViewSpot`: 80 units away, or the nearest free spot), selected, one

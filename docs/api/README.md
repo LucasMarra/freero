@@ -112,9 +112,12 @@ open boards drop them at once (KAI-224).
   (`subGroupBy`) — none of which moves a card —, plus `name`, `active: true` (the tab everyone starts
   on) and `remove: true`; `GET` answers the kanban's tabs as `views` (skip a tab whose `layout` you
   don't know: more may come); `POST …/kanbans/{kanbanId}/linked-views` (the MCP `add_view`) adds a
-  linked view of the kanban beside it — `{ "layout": "calendar", "name": "Launches", "date":
-  "Launch" }`: the same cards in a box of its own, live, with the settings a tab of that layout takes
-  — and answers it (`201`, `linkedView`); `PATCH …/kanbans/{linkedViewId}/view` changes one (`name`,
+  linked view beside the kanban and returns it (`201`, `linkedView`). Send `{ "layout": "kanban" }`
+  to show the same live cards in columns. Omit `groupBy` or set it to `null` to follow the source
+  columns, or name a field for independent grouping. The view has its own filter, sort and lock.
+  Other layouts take the settings of the corresponding tab, such as
+  `{ "layout": "calendar", "name": "Launches", "date": "Launch" }`.
+  `PATCH …/kanbans/{linkedViewId}/view` changes one (`name`,
   `layout`, its layout's settings) and answers `linkedView`; `GET …/kanbans/{kanbanId}/cards` reads its cards as
   rows (`filter` as JSON, `sort=Points:desc,Title`, `fields`, `useView`, `view` — a tab whose filter
   and sort apply; a calendar's or timeline's cards come in date order —, `limit` ≤ 500, `cursor`), by

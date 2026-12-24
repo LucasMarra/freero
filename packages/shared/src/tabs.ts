@@ -32,8 +32,12 @@ export type ViewLayout = 'board' | 'table' | 'list' | 'calendar' | 'timeline';
 export type ProjectionLayout = Exclude<ViewLayout, 'board'>;
 export const PROJECTION_LAYOUTS: readonly ProjectionLayout[] = ['table', 'list', 'calendar', 'timeline'];
 export const isProjectionLayout = (v: unknown): v is ProjectionLayout => typeof v === 'string' && (PROJECTION_LAYOUTS as readonly string[]).includes(v);
+// A linked Kanban draws the source cards again. It is never another Board tab, which owns their positions.
+export type LinkedLayout = ProjectionLayout | 'kanban';
+export const LINKED_LAYOUTS: readonly LinkedLayout[] = ['kanban', ...PROJECTION_LAYOUTS];
+export const isLinkedLayout = (v: unknown): v is LinkedLayout => v === 'kanban' || isProjectionLayout(v);
 /** A tab's name when it has none, and what "+ View" offers. */
-export const LAYOUT_NAMES: Record<ViewLayout, string> = { board: 'Board', table: 'Table', list: 'List', calendar: 'Calendar', timeline: 'Timeline' };
+export const LAYOUT_NAMES: Record<ViewLayout | LinkedLayout, string> = { board: 'Board', kanban: 'Kanban', table: 'Table', list: 'List', calendar: 'Calendar', timeline: 'Timeline' };
 
 interface ProjectionBase {
   id: string;
@@ -83,6 +87,14 @@ export interface TimelineViewConfig extends ProjectionBase {
 
 export type ProjectionView = TableViewConfig | ListViewConfig | CalendarViewConfig | TimelineViewConfig;
 
+/** A linked Kanban follows the source columns unless another grouping is chosen. */
+export interface KanbanProjection extends ProjectionBase {
+  layout: 'kanban';
+  groupBy?: string | null;
+}
+
+export type LinkedViewConfig = ProjectionView | KanbanProjection;
+
 /** One stored entry of `KanbanElement.views`. */
 export type SavedView = ViewConfig | ProjectionView;
 
@@ -108,7 +120,8 @@ export interface ProjectionOverride {
 export type TableOverride = Pick<ProjectionOverride, 'columns' | 'filter' | 'sort'>;
 
 /** The settings each layout has (what a person may change for themselves, and what "Save for everyone" saves). */
-export const LAYOUT_SETTINGS: Record<ProjectionLayout, ReadonlyArray<keyof ProjectionOverride>> = {
+export const LAYOUT_SETTINGS: Record<LinkedLayout, ReadonlyArray<keyof ProjectionOverride>> = {
+  kanban: ['groupBy', 'filter', 'sort'],
   table: ['columns', 'filter', 'sort'],
   list: ['columns', 'groupBy', 'filter', 'sort'],
   calendar: ['date', 'filter', 'sort'],
@@ -143,7 +156,7 @@ type TabSource = Pick<KanbanElement, 'views' | 'activeView' | 'colorCards' | 'co
  * shape here: a field deleted later is read past (`calendarDateField`, `timelineFields`, …).
  * `keepEmpty`: an emptied filter or sort is kept (a person's "no filter" over a saved one).
  */
-function cleanSettings(layout: ProjectionLayout, r: Record<string, unknown>, opts: { personal?: boolean; keepEmpty?: boolean } = {}): ProjectionOverride {
+function cleanSettings(layout: LinkedLayout, r: Record<string, unknown>, opts: { personal?: boolean; keepEmpty?: boolean } = {}): ProjectionOverride {
   const out: ProjectionOverride = {};
   for (const key of LAYOUT_SETTINGS[layout]) {
     if (!Object.hasOwn(r, key)) continue;
@@ -185,8 +198,14 @@ function cleanSettings(layout: ProjectionLayout, r: Record<string, unknown>, opt
 
 /** A stored projection entry (table, list, calendar, timeline) as a projection view (anything malformed dropped); null when it isn't one. */
 export function cleanProjection(raw: unknown): ProjectionView | null {
+  const view = cleanLinkedProjection(raw);
+  return view?.layout === 'kanban' ? null : view;
+}
+
+/** Read the common projection fields and the settings supported by this linked layout. */
+export function cleanLinkedProjection(raw: unknown): LinkedViewConfig | null {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-  if (!r || !isProjectionLayout(r.layout) || !isTabId(r.id)) return null;
+  if (!r || !isLinkedLayout(r.layout) || !isTabId(r.id)) return null;
   const layout = r.layout;
   const locked = cleanLock(r.locked);
   return {
@@ -195,7 +214,7 @@ export function cleanProjection(raw: unknown): ProjectionView | null {
     layout,
     ...cleanSettings(layout, r),
     ...(locked ? { locked } : {}),
-  } as ProjectionView;
+  } as LinkedViewConfig;
 }
 
 /** A stored table entry as a table view; null when it isn't one. */
@@ -345,7 +364,7 @@ export function listGroupField(k: TabSource, view: Pick<ListViewConfig, 'groupBy
 // ------------------------------------------------------------------ personal changes to a projection tab
 
 /** A personal override of a `layout` tab as stored (anything else dropped), or null when it changes nothing. */
-export function cleanProjectionOverride(layout: ProjectionLayout, raw: unknown): ProjectionOverride | null {
+export function cleanProjectionOverride(layout: LinkedLayout, raw: unknown): ProjectionOverride | null {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
   if (!r) return null;
   const out = cleanSettings(layout, r, { personal: true, keepEmpty: true });
@@ -356,14 +375,14 @@ export function cleanProjectionOverride(layout: ProjectionLayout, raw: unknown):
 export const cleanTableOverride = (raw: unknown): TableOverride | null => cleanProjectionOverride('table', raw);
 
 /** Projection tab `view` as this person sees it: their override on top of the saved tab. */
-export function withProjectionOverride<V extends ProjectionView>(view: V, override: unknown): V {
+export function withProjectionOverride<V extends LinkedViewConfig>(view: V, override: unknown): V {
   const o = cleanProjectionOverride(view.layout, override);
   return o ? { ...view, ...o } : view;
 }
 export const withTableOverride = (view: TableViewConfig, override: unknown): TableViewConfig => withProjectionOverride(view, override);
 
 /** The override that turns saved projection tab `saved` into `mine` (null: none). */
-export function projectionOverrideBetween(saved: ProjectionView, mine: ProjectionView): ProjectionOverride | null {
+export function projectionOverrideBetween(saved: LinkedViewConfig, mine: LinkedViewConfig): ProjectionOverride | null {
   const out: Record<string, unknown> = {};
   const s = saved as unknown as Record<string, unknown>;
   const m = mine as unknown as Record<string, unknown>;

@@ -5,7 +5,7 @@
 // adds a tab of a layout for everyone (editors).
 import { useRef, useState } from 'react';
 import { CalendarDays, GanttChart, Kanban as BoardIcon, Link2, List, Maximize2, MoreHorizontal, Pencil, Plus, Table2, Trash2, type LucideIcon } from 'lucide-react';
-import { LAYOUT_NAMES, PROJECTION_LAYOUTS, savedTabId, viewTabs, type KanbanElement, type ProjectionLayout, type ViewLayout, type ViewTab } from '@freero/shared';
+import { LAYOUT_NAMES, LINKED_LAYOUTS, PROJECTION_LAYOUTS, savedTabId, viewTabs, type KanbanElement, type LinkedLayout, type ProjectionLayout, type ViewLayout, type ViewTab } from '@freero/shared';
 import type { Editor } from '@engine';
 import { Menu, type MenuItem } from '@ui';
 import { FOCUS_PANEL } from './constants';
@@ -14,7 +14,7 @@ import { addLinkedView } from './linked';
 
 import { t as tr } from '../messages';
 /** Each layout's icon (its tabs, "+ View", focus mode). */
-export const LAYOUT_ICONS: Record<ViewLayout, LucideIcon> = { board: BoardIcon, table: Table2, list: List, calendar: CalendarDays, timeline: GanttChart };
+export const LAYOUT_ICONS: Record<ViewLayout | LinkedLayout, LucideIcon> = { board: BoardIcon, kanban: BoardIcon, table: Table2, list: List, calendar: CalendarDays, timeline: GanttChart };
 const LAYOUT_HINTS: Record<ProjectionLayout, string> = {
   table: tr('everyCardAsARow'),
   list: tr('aLinePerCardGrouped'),
@@ -88,7 +88,7 @@ export function TabStrip({ editor, k, shownId, selected, canEdit }: { editor: Ed
               label: tr('addLinkedView'),
               icon: Link2,
               onSelect: () => undefined,
-              submenu: PROJECTION_LAYOUTS.map((layout) => ({ id: `linked-${layout}`, label: LAYOUT_NAMES[layout], icon: LAYOUT_ICONS[layout], onSelect: () => void addLinkedView(editor, k.id, layout) })),
+              submenu: LINKED_LAYOUTS.map((layout) => ({ id: `linked-${layout}`, label: LAYOUT_NAMES[layout], icon: LAYOUT_ICONS[layout], onSelect: () => void addLinkedView(editor, k.id, layout) })),
             },
           ]
         : [{ id: 'linked', label: tr('addAsLinkedView'), icon: Link2, onSelect: () => void addLinkedView(editor, k.id, tab.layout as ProjectionLayout, { from: tab.id }) }];

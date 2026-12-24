@@ -24,7 +24,12 @@ import {
   boardView,
   calendarDateField,
   cardDate,
-  cleanProjection,
+  cleanLinkedProjection,
+  isLinkedLayout,
+  linkedKanbanGroup,
+  LINKED_LAYOUTS,
+  type LinkedLayout,
+  type LinkedViewConfig,
   dateFields,
   isProjectionLayout,
   listColumns,
@@ -628,7 +633,8 @@ export function planConfigureView(view: BoardView, kid: string, body: unknown, w
 }
 
 /** What each projection layout takes from configure_view (besides name, active and remove). */
-const PROJECTION_KEYS: Record<ProjectionLayout, readonly string[]> = {
+const PROJECTION_KEYS: Record<LinkedLayout, readonly string[]> = {
+  kanban: ['groupBy', 'filter', 'sort', 'locked'],
   table: ['show', 'filter', 'sort', 'locked'],
   list: ['show', 'groupBy', 'filter', 'sort', 'locked'],
   calendar: ['date', 'filter', 'sort', 'locked'],
@@ -655,7 +661,7 @@ function configureProjection(w: Working, id: string, b: Input, who: { id: string
  * `what` 'linked view'), which takes the same settings as a tab of its layout.
  * `schema` (the collection's) names the fields.
  */
-function projectionSettings(saved0: ProjectionView, b: Input, who: { id: string; role: Role }, schema: readonly FieldDef[], what: 'tab' | 'linked view'): ProjectionView {
+function projectionSettings<V extends LinkedViewConfig>(saved0: V, b: Input, who: { id: string; role: Role }, schema: readonly FieldDef[], what: 'tab' | 'linked view'): V {
   const layout = saved0.layout;
   const takes = PROJECTION_KEYS[layout];
   const also = [...takes, 'name', ...(what === 'tab' ? ['active', 'remove'] : ['layout'])].join(', ');
@@ -663,9 +669,9 @@ function projectionSettings(saved0: ProjectionView, b: Input, who: { id: string;
     if (b[key] === undefined || takes.includes(key)) continue;
     throw badRequest(BOARD_KEYS.includes(key) ? `${key} belongs to the Board tab; a ${layout} ${what} takes ${also}` : `${key} isn’t a setting of a ${layout} ${what}; it takes ${also}`);
   }
-  let cur = saved0;
+  let cur: LinkedViewConfig = saved0;
   const saved = () => cur;
-  const save = (next: ProjectionView) => void (cur = cleanProjection(next)!);
+  const save = (next: LinkedViewConfig) => void (cur = cleanLinkedProjection(next)!);
   const dateField = (ref: unknown, at: string) => {
     const all = dateFields(schema);
     const f = typeof ref === 'string' ? (all.find((x) => x.id === ref) ?? all.find((x) => norm(x.name) === norm(ref))) : undefined;
@@ -679,6 +685,7 @@ function projectionSettings(saved0: ProjectionView, b: Input, who: { id: string;
     return f.id;
   };
   if (b.show !== undefined) {
+    if (!takes.includes('show')) throw badRequest(`show isn’t a setting of a ${layout} ${what}; it takes ${also}`);
     if (!Array.isArray(b.show)) throw badRequest(`show must be a list of field names (the ${layout === 'table' ? 'table’s columns' : 'fields on each row'}, after the title)`);
     const columns = [
       ...new Set(
@@ -689,28 +696,29 @@ function projectionSettings(saved0: ProjectionView, b: Input, who: { id: string;
         }),
       ),
     ];
-    save({ ...saved(), columns } as ProjectionView);
+    save({ ...saved(), columns } as LinkedViewConfig);
   }
-  if (b.groupBy !== undefined) save({ ...saved(), groupBy: b.groupBy === null ? null : groupField(b.groupBy, 'groupBy') } as ProjectionView);
-  if (b.date !== undefined) save({ ...saved(), date: dateField(b.date, 'date') } as ProjectionView);
-  if (b.start !== undefined) save({ ...saved(), start: dateField(b.start, 'start') } as ProjectionView);
-  if (b.end !== undefined) save({ ...saved(), end: dateField(b.end, 'end') } as ProjectionView);
+  if (b.groupBy !== undefined) save({ ...saved(), groupBy: b.groupBy === null ? null : groupField(b.groupBy, 'groupBy') } as LinkedViewConfig);
+  if (b.date !== undefined) save({ ...saved(), date: dateField(b.date, 'date') } as LinkedViewConfig);
+  if (b.start !== undefined) save({ ...saved(), start: dateField(b.start, 'start') } as LinkedViewConfig);
+  if (b.end !== undefined) save({ ...saved(), end: dateField(b.end, 'end') } as LinkedViewConfig);
   if (b.scale !== undefined) {
     if (!TIMELINE_SCALES.includes(b.scale as TimelineScale)) throw badRequest(`scale must be ${TIMELINE_SCALES.join(', ')}`);
-    save({ ...saved(), scale: b.scale as TimelineScale } as ProjectionView);
+    save({ ...saved(), scale: b.scale as TimelineScale } as LinkedViewConfig);
   }
-  if (b.subGroupBy !== undefined) save({ ...saved(), lanesBy: b.subGroupBy === null ? null : groupField(b.subGroupBy, 'subGroupBy') } as ProjectionView);
+  if (b.subGroupBy !== undefined) save({ ...saved(), lanesBy: b.subGroupBy === null ? null : groupField(b.subGroupBy, 'subGroupBy') } as LinkedViewConfig);
   if (b.filter !== undefined) save({ ...saved(), filter: readFilter(b.filter, schema) });
   if (b.sort !== undefined) {
     const { sort: _s, ...rest } = saved();
     const sort = readSort(b.sort, schema);
-    save({ ...rest, ...(sort.length ? { sort } : {}) } as ProjectionView);
+    save({ ...rest, ...(sort.length ? { sort } : {}) } as LinkedViewConfig);
   }
   if (b.locked !== undefined) {
     if (typeof b.locked !== 'boolean') throw badRequest('locked must be true or false');
     save({ ...saved(), locked: b.locked ? { by: who.id } : null });
   }
-  return cur;
+  // Settings never change the layout, so a tab stays a tab.
+  return cur as V;
 }
 
 // ------------------------------------------------------------------ linked views (step 3c)
@@ -735,19 +743,19 @@ export function linkedViewSummary(lv: KanbanViewElement, k: KanbanElement | null
 }
 
 /**
- * add_view (step 3c): a linked view of kanban `kid` — `layout` (table, list, calendar, timeline;
+ * add_view (step 3c): a linked view of kanban `kid` — `layout` (kanban, table, list, calendar, timeline;
  * default table), `name`, and the settings a tab of that layout takes — placed beside the kanban
  * (right of it, or the nearest free spot). One new element; no card moves.
  */
 export function planAddView(view: BoardView, kid: string, body: unknown, who: { id: string; role: Role }, newId: () => string): { change: BoardChange; id: string } {
   const k = kanbanIn(view, kid);
   const b = (body ?? {}) as Input;
-  if (typeof b !== 'object' || Array.isArray(b)) throw badRequest(`Send the view: layout (${PROJECTION_LAYOUTS.join(', ')}), name and its settings`);
+  if (typeof b !== 'object' || Array.isArray(b)) throw badRequest(`Send the view: layout (${LINKED_LAYOUTS.join(', ')}), name and its settings`);
   const unknown = Object.keys(b).find((key) => !LINKED_KEYS.includes(key));
   if (unknown) throw badRequest(`${unknown} isn’t a setting of a linked view (it takes ${LINKED_KEYS.join(', ')})`);
-  if (b.layout !== undefined && !isProjectionLayout(b.layout)) throw badRequest(`layout must be ${PROJECTION_LAYOUTS.join(', ')}`);
+  if (b.layout !== undefined && !isLinkedLayout(b.layout)) throw badRequest(`layout must be ${LINKED_LAYOUTS.join(', ')}`);
   if (b.name !== undefined && (typeof b.name !== 'string' || linkedViewNameProblem(b.name))) throw badRequest(`name: ${typeof b.name === 'string' ? linkedViewNameProblem(b.name) : 'the view’s name'}`);
-  const layout: ProjectionLayout = isProjectionLayout(b.layout) ? b.layout : 'table';
+  const layout: LinkedLayout = isLinkedLayout(b.layout) ? b.layout : 'table';
   const { layout: _l, name: _n, ...settings } = b;
   const v = projectionSettings(newLinkedView(layout, typeof b.name === 'string' ? b.name : null), settings, who, collectionSchema(k), 'linked view');
   const size = LINKED_VIEW_SIZES[layout];
@@ -771,11 +779,11 @@ function planConfigureLinkedView(view: BoardView, lv: KanbanViewElement, b: Inpu
     v = { ...v, name: (b.name as string).trim() };
   }
   if (b.layout !== undefined) {
-    if (!isProjectionLayout(b.layout)) throw badRequest(`layout must be ${PROJECTION_LAYOUTS.join(', ')}`);
+    if (!isLinkedLayout(b.layout)) throw badRequest(`layout must be ${LINKED_LAYOUTS.join(', ')}`);
     if (b.layout !== v.layout) {
       const fresh = newLinkedView(b.layout);
       const name = v.name === LAYOUT_NAMES[v.layout] ? fresh.name : v.name;
-      v = cleanProjection({ ...fresh, name, filter: v.filter ?? null, sort: v.sort ?? [], locked: v.locked ?? null })!;
+      v = cleanLinkedProjection({ ...fresh, name, filter: v.filter ?? null, sort: v.sort ?? [], locked: v.locked ?? null })!;
     }
   }
   const { name: _n, layout: _l, ...settings } = b;
@@ -786,7 +794,7 @@ function planConfigureLinkedView(view: BoardView, lv: KanbanViewElement, b: Inpu
 }
 
 /** A projection's settings as agents read them (a tab's or a linked view's): fields by name. */
-function apiProjection(k: KanbanElement | null, v: ProjectionView, schema: readonly FieldDef[], names: Names): Record<string, unknown> {
+function apiProjection(k: KanbanElement | null, v: LinkedViewConfig, schema: readonly FieldDef[], names: Names): Record<string, unknown> {
   const fieldName = (id: string) => [...queryFields(schema), ...PROJECTION_GROUP_BUILTINS].find((f) => f.id === id)?.name ?? id;
   const common = {
     filter: v.filter ? { match: v.filter.op === 'or' ? 'any' : 'all', rules: v.filter.rules.map((r) => apiRule(r, schema)) } : null,
@@ -795,6 +803,8 @@ function apiProjection(k: KanbanElement | null, v: ProjectionView, schema: reado
     locked: !!v.locked,
   };
   switch (v.layout) {
+    case 'kanban':
+      return { groupBy: (k && linkedKanbanGroup(k, v, schema)?.name) ?? null, ...common };
     case 'table':
       return { show: tableColumns(v, schema).map(fieldName), ...common };
     case 'list':

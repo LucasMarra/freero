@@ -1,5 +1,5 @@
 // Linked views (step 3c; the model is @freero/shared linkedViews.ts): a `kanbanview` element shows
-// a kanban elsewhere on the board as a table, list, calendar or timeline. What it draws comes from
+// a kanban elsewhere on the board as another kanban, table, list, calendar or timeline. What it draws comes from
 // the live cards; edits made in it write those cards (card.setValues, as a tab's do). Its settings
 // follow owner decision 2 like a tab's: mine (personal view state under LINKED_VIEW_KEY, any role)
 // until an editor saves them for everyone; renaming it, changing its layout and locking it are
@@ -20,9 +20,9 @@ import {
   withProjectionOverride,
   type KanbanElement,
   type KanbanViewElement,
-  type ProjectionLayout,
+  type LinkedLayout,
   type ProjectionOverride,
-  type ProjectionView,
+  type LinkedViewConfig,
 } from '@freero/shared';
 import type { Editor, NewElement } from '@engine';
 import { myView } from './tabs';
@@ -43,7 +43,7 @@ export function selectedLinkedView(editor: Pick<Editor, 'getSelection' | 'getEle
 export const sourceOf = (editor: Pick<Editor, 'getElement'>, lv: KanbanViewElement): KanbanElement | null => linkedSource(lv, (id) => editor.getElement(id));
 
 /** Linked view `lv` as I see it: my own changes on top of its saved view. */
-export const myLinkedView = (editor: Pick<Editor, 'getPersonalView'>, lv: KanbanViewElement): ProjectionView => withProjectionOverride(linkedView(lv), editor.getPersonalView(lv.id, LINKED_VIEW_KEY));
+export const myLinkedView = (editor: Pick<Editor, 'getPersonalView'>, lv: KanbanViewElement): LinkedViewConfig => withProjectionOverride(linkedView(lv), editor.getPersonalView(lv.id, LINKED_VIEW_KEY));
 
 const who = (editor: Pick<Editor, 'can' | 'user'>) => ({ id: editor.user.id, role: editor.can('owner') ? ('owner' as const) : ('editor' as const) });
 
@@ -62,7 +62,7 @@ export function hasOwnLinkedView(editor: Pick<Editor, 'getPersonalView'>, lv: Ka
  * in one undo step: a `layout` view, or — `from` naming one of the kanban's projection tabs — that
  * tab as I see it (its settings and name). Editors. Returns its id.
  */
-export function addLinkedView(editor: Editor, kid: string, layout: ProjectionLayout, opts: { name?: string; from?: string } = {}): string | null {
+export function addLinkedView(editor: Editor, kid: string, layout: LinkedLayout, opts: { name?: string; from?: string } = {}): string | null {
   const k = editor.getElement<KanbanElement>(kid);
   if (!k || k.type !== 'kanban' || !editor.can('editor') || !editor.mayAdd('kanbanview')) return null;
   const tab = opts.from ? myView(editor, k, opts.from) : null;
@@ -79,7 +79,7 @@ export function setMyLinkedView(editor: Editor, id: string, patch: ProjectionOve
   if (!lv) return;
   const saved = linkedView(lv);
   const clean = cleanProjectionOverride(saved.layout, patch) ?? {};
-  const next = cleanProjectionOverride(saved.layout, projectionOverrideBetween(saved, { ...myLinkedView(editor, lv), ...clean } as ProjectionView));
+  const next = cleanProjectionOverride(saved.layout, projectionOverrideBetween(saved, { ...myLinkedView(editor, lv), ...clean } as LinkedViewConfig));
   editor.setPersonalView(lv.id, LINKED_VIEW_KEY, next as Record<string, unknown> | null);
 }
 
@@ -114,14 +114,14 @@ export function renameLinkedView(editor: Editor, id: string, name: string): stri
  * sort and name carry over (a name that was the old layout's becomes the new one's), the old
  * layout's own settings don't; my own changes are cleared.
  */
-export function setLinkedLayout(editor: Editor, id: string, layout: ProjectionLayout): boolean {
+export function setLinkedLayout(editor: Editor, id: string, layout: LinkedLayout): boolean {
   const lv = linkedOf(editor, id);
   if (!lv || !linkedEditable(editor, lv)) return false;
   const saved = linkedView(lv);
   if (saved.layout === layout) return false;
   const fresh = newLinkedView(layout);
   const name = saved.name === newLinkedView(saved.layout).name ? fresh.name : saved.name;
-  editor.update<KanbanViewElement>(lv.id, withLinkedViewSaved({ ...fresh, name, ...(saved.filter ? { filter: saved.filter } : {}), ...(saved.sort?.length ? { sort: saved.sort } : {}), ...(saved.locked ? { locked: saved.locked } : {}) } as ProjectionView));
+  editor.update<KanbanViewElement>(lv.id, withLinkedViewSaved({ ...fresh, name, ...(saved.filter ? { filter: saved.filter } : {}), ...(saved.sort?.length ? { sort: saved.sort } : {}), ...(saved.locked ? { locked: saved.locked } : {}) } as LinkedViewConfig));
   resetMyLinkedView(editor, lv.id);
   return true;
 }
